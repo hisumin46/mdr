@@ -32,8 +32,16 @@ fi
 
 WORK="$(mktemp -d)"
 MOUNT="$WORK/mount"
+# macOS 27 부터 hdiutil 은 deprecated 경고를 내므로 diskutil 을 먼저 쓴다.
+# diskutil image 는 macOS 13 부터 있지만, 옵션이 맞지 않는 판에서도 설치가 깨지지 않게 hdiutil 로 돌아간다.
+attach_dmg() {
+  diskutil image attach --readOnly --nobrowse --mountPoint "$MOUNT" "$1" >/dev/null 2>&1 \
+    || hdiutil attach "$1" -nobrowse -readonly -mountpoint "$MOUNT" >/dev/null
+}
 cleanup() {
-  hdiutil detach "$MOUNT" -quiet 2>/dev/null || true
+  diskutil eject "$MOUNT" >/dev/null 2>&1 \
+    || hdiutil detach "$MOUNT" -quiet 2>/dev/null \
+    || true
   rm -rf "$WORK"
 }
 trap cleanup EXIT
@@ -43,7 +51,7 @@ curl -fsSL "$DMG_URL" -o "$WORK/mdr.dmg" || fail "내려받지 못했습니다: 
 
 echo "› 설치"
 mkdir "$MOUNT"
-hdiutil attach "$WORK/mdr.dmg" -nobrowse -readonly -mountpoint "$MOUNT" >/dev/null
+attach_dmg "$WORK/mdr.dmg"
 [ -d "$MOUNT/mdr.app" ] || fail "dmg 안에 mdr.app 이 없습니다."
 rm -rf "$DEST"
 ditto "$MOUNT/mdr.app" "$DEST"
